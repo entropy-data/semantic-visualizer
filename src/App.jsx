@@ -67,7 +67,12 @@ const edgeTypes = {
 const GROUP_Z = -10;
 const NODE_Z = 20;
 
+// Past this many concepts a selection changes too much at once to animate: every other concept
+// dims, and fading them all together stalls the browser for longer than the fade lasts.
+const INSTANT_ABOVE = 300;
+
 function toReactFlowElements(graphData, { entityMode = false } = {}) {
+  const instant = graphData.nodes.length > INSTANT_ABOVE;
   const connectionCount = {};
   graphData.edges.forEach((e) => {
     connectionCount[e.source] = (connectionCount[e.source] || 0) + 1;
@@ -80,7 +85,7 @@ function toReactFlowElements(graphData, { entityMode = false } = {}) {
     parentId: n.parentId || undefined,
     position: { x: 0, y: 0 },
     zIndex: n.type === 'group' ? GROUP_Z : NODE_Z,
-    data: { ...n.data, connections: connectionCount[n.id] || 0 },
+    data: { ...n.data, connections: connectionCount[n.id] || 0, instant },
   }));
 
   // Compute parallel edge offsets: edges between the same pair get an index
@@ -724,9 +729,15 @@ export default function App({
     if (selectedEdge) ids.add(selectedEdge.id);
     return ids;
   }, [edges, hovered, selectedNode, selectedEdge]);
+  // Looked up once rather than by every label on every store change (see FloatingEdge).
+  const labelLayers = useMemo(() => {
+    const labels = domNode?.querySelector('.react-flow__edgelabel-renderer');
+    const viewport = domNode?.querySelector('.react-flow__viewport-portal');
+    return labels && viewport ? { labels, viewport } : null;
+  }, [domNode]);
   const edgeLabels = useMemo(
-    () => ({ placements: labelPlacements, revealed: revealedLabels }),
-    [labelPlacements, revealedLabels],
+    () => ({ placements: labelPlacements, revealed: revealedLabels, layers: labelLayers }),
+    [labelPlacements, revealedLabels, labelLayers],
   );
   const onEdgeMouseEnter = useCallback((_event, edge) => setHovered({ edge: edge.id }), []);
   const onNodeMouseEnter = useCallback((_event, node) => setHovered({ node: node.id }), []);
@@ -759,8 +770,11 @@ export default function App({
   // When only highlight/dim changes (e.g. node click), preserve current positions
   else if (displayEdges !== prevDisplayEdges) {
     setPrevDisplayEdges(displayEdges);
+    // By id, not by searching the list for each node: that was quadratic, and a graph of a couple
+    // of thousand concepts paid for it on every click.
+    const displayById = new Map(displayNodes.map((d) => [d.id, d]));
     setNodes((cur) => cur.map((node) => {
-      const display = displayNodes.find((d) => d.id === node.id);
+      const display = displayById.get(node.id);
       return display ? { ...node, data: display.data } : node;
     }));
     setEdges(displayEdges);

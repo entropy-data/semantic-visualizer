@@ -1,4 +1,5 @@
 import React, { useContext } from 'react';
+import { createPortal } from 'react-dom';
 import { BaseEdge, EdgeLabelRenderer, ViewportPortal, useInternalNode } from '@xyflow/react';
 import { getNodeRect, edgeGeometry } from './edgeGeometry';
 import { EdgeLabelContext } from './EdgeLabelContext';
@@ -9,7 +10,17 @@ export default function FloatingEdge({
 }) {
   const sourceNode = useInternalNode(source);
   const targetNode = useInternalNode(target);
-  const { placements, revealed } = useContext(EdgeLabelContext);
+  const { placements, revealed, layers } = useContext(EdgeLabelContext);
+  // Into the layers App looked up once. React Flow's EdgeLabelRenderer and ViewportPortal look their
+  // layer up themselves, with a querySelector that runs on every change to the flow's store, once
+  // for every label: on a graph of a couple of thousand relationships that was most of the time a
+  // click took, and every frame of a pan or zoom paid it again.
+  const intoLabels = (child) => (layers?.labels
+    ? createPortal(child, layers.labels)
+    : <EdgeLabelRenderer>{child}</EdgeLabelRenderer>);
+  const intoViewport = (child) => (layers?.viewport
+    ? createPortal(child, layers.viewport)
+    : <ViewportPortal>{child}</ViewportPortal>);
 
   if (!sourceNode || !targetNode) return null;
 
@@ -35,16 +46,14 @@ export default function FloatingEdge({
         {label}
       </div>
     );
-    labelElement = hidden
-      ? <ViewportPortal>{div}</ViewportPortal>
-      : <EdgeLabelRenderer>{div}</EdgeLabelRenderer>;
+    labelElement = hidden ? intoViewport(div) : intoLabels(div);
   }
 
-  const endLabels = data?.endLabels && geo.ends ? (
-    <EdgeLabelRenderer>
+  const endLabels = data?.endLabels && geo.ends ? intoLabels(
+    <>
       <div style={endLabelStyle(geo.ends.start, labelStyle)}>{data.endLabels[0]}</div>
       <div style={endLabelStyle(geo.ends.end, labelStyle)}>{data.endLabels[1]}</div>
-    </EdgeLabelRenderer>
+    </>,
   ) : null;
 
   return (

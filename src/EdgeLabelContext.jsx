@@ -5,4 +5,6 @@ import { createContext } from 'react';
 export const EdgeLabelContext = createContext({
   placements: null,
   revealed: new Set(),
+  // The flow's label and viewport layers, for the labels to be portalled into.
+  layers: null,
 });

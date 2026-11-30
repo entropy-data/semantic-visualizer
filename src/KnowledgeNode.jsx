@@ -78,7 +78,9 @@ export default function KnowledgeNode({ data, type }) {
       whiteSpace: 'nowrap',
       minWidth: 0,
       opacity: dimmed ? 0.35 : 1,
-      transition: 'opacity 0.2s, border-color 0.2s, background 0.2s, box-shadow 0.2s',
+      // A selection dims every other concept at once, so on a large graph the fade would be
+      // thousands of animations running together, and the browser stalls drawing them.
+      transition: data.instant ? undefined : 'opacity 0.2s, border-color 0.2s, background 0.2s, box-shadow 0.2s',
     }}>
       <Handle type="target" position={Position.Top} id="top" style={handleStyle} />
       <Handle type="source" position={Position.Bottom} id="bottom" style={handleStyle} />
